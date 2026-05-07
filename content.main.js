@@ -156,7 +156,7 @@
     let readyCount = 0;
 
     for (const row of rows) {
-      const { rego, resNo, updateUrl, photosCell, tr } = row;
+      const { rego, resNo, updateUrl, photosCell } = row;
       if (!rego || !photosCell) continue;
 
       checked++;
@@ -177,7 +177,7 @@
           if (data.noKms) {
             injectErrorButton(photosCell, rego, '⚠ No KMs in We-Integrate');
           } else {
-            injectReturnButton(photosCell, rego, resNo, updateUrl, data.kms, data.needsRefuel === true, data.notes || "", tr);
+            injectReturnButton(photosCell, rego, resNo, updateUrl, data.kms, data.needsRefuel === true);
           }
         }
         // If not found / not check in today → no button injected, row stays clean
@@ -224,10 +224,13 @@
       if (!photosCell) continue;
 
       // Extract rego from Vehicle column
+      // Vehicle column contains text like "Economy Hybrid BNE236 232208012624"
+      // Rego is usually a short alphanumeric code
       const rego = extractRegoFromRow(tr);
       if (!rego) continue;
 
       // Extract reservation number from the Update label onclick
+      // HTML: <label onclick="ReportPopup('/reservations/update/booking/141128/2', 1200);">Update</label>
       let updateUrl = null;
       let resNo = null;
       const allEls = tr.querySelectorAll('[onclick]');
@@ -254,7 +257,7 @@
     // Strategy: find the Vehicle cell — it contains a long VIN number (12+ digits)
     // Cell text looks like: "Compact SUV CX-3 DQ57FX SYD353 232208015320"
     // The rego is the token JUST BEFORE the location code (SYD/MEL/etc + digits)
-    const locationPattern = /^(SYD|MEL|BNE|PER|ADL|CBR|HBA|DAR|CA|SR|CNS)\d+$/i;
+    const locationPattern = /^(SYD|MEL|BNE|PER|ADL|CBR|HBA|DAR|CA|SR)\d+$/i;
     const vinPattern = /^\d{10,}$/;
     const regoPattern = /^[A-Z0-9]{4,7}$/i;
     const excludePattern = /^(CX|MG|GS|ZS|HS|CS|RX|SX|CRV|RAV|SUV|EV|MG3|MG5|GS8|HS|CS|ZS|CX3|CX5|CX7|CX9|UTE|VAN|BUS)$/i;
@@ -304,35 +307,13 @@
     return null;
   }
 
-  function injectReturnButton(photosCell, rego, resNo, updateUrl, kms, needsRefuel, notes, tr) {
+  function injectReturnButton(photosCell, rego, resNo, updateUrl, kms, needsRefuel) {
     if (photosCell.querySelector('.simba-btn')) return;
-
-    // Highlight the row immediately — before button is even clicked
-    const rowEl = tr || photosCell.closest('tr');
-    if (rowEl) {
-      rowEl.style.backgroundColor = '#e8f5e9';
-      // Also highlight the next row if it's a notes/sub-row
-      const next = rowEl.nextElementSibling;
-      if (next && !next.querySelector('button, input[type="button"]') && next.querySelector('td')) {
-        next.style.backgroundColor = '#e8f5e9';
-      }
-    }
 
     const btn = document.createElement('button');
     btn.className = 'simba-btn simba-btn-ready';
     btn.innerHTML = 'Mark as Returned';
-
-    btn.title = '';
-    const defaultText = 'Mark as Returned';
-    const hoverText = notes ? notes : 'No notes';
-    btn.innerHTML = defaultText;
-
-    btn.addEventListener('mouseenter', () => {
-      btn.innerHTML = hoverText;
-    });
-    btn.addEventListener('mouseleave', () => {
-      btn.innerHTML = defaultText;
-    });
+    btn.title = 'Check In today · KMs: ' + kms + (needsRefuel ? ' · Refuel fee will be added' : '') + ' · Click to mark returned';
 
     btn.addEventListener('click', async (e) => {
       e.preventDefault();
@@ -358,22 +339,20 @@
     photosCell.appendChild(btn);
   }
 
-  async function handleMarkAsReturned(btn, rego, resNo, updateUrl, kms, needsRefuel) {
-    setButtonState(btn, 'loading', '<span class="simba-spinner"></span> Submitting...');
+  async function handleMarkAsReturned(btn, rego, resNo, updateUrl, kms) {
+    setButtonState(btn, 'loading', '<span class="simba-spinner"></span> Submitting return...');
     try {
-      const submitResp = await sendMessage({ type: 'SUBMIT_RETURN', updateUrl, kms, needsRefuel: needsRefuel === true });
+      const submitResp = await sendMessage({ type: 'SUBMIT_RETURN', updateUrl, kms, needsRefuel: (typeof needsRefuel !== "undefined" ? needsRefuel : false) });
       if (!submitResp.success) throw new Error(submitResp.error || 'Submit failed');
       setButtonState(btn, 'success', '✓ Returned');
       btn.title = rego + ' marked as returned. KMs: ' + kms;
-      // Deepen row highlight on success
-      const successRow = btn.closest('tr');
-      if (successRow) successRow.style.backgroundColor = '#c8e6c9';
     } catch (err) {
-      console.error('[Simba Return] Error:', err);
+      console.error('[Simba Return] Error marking as returned:', err);
       setButtonState(btn, 'error', '✗ ' + (err.message || 'Error'));
       btn.title = err.message;
+      btn.disabled = false;
       setTimeout(() => {
-        setButtonState(btn, 'ready', '↺ Retry');
+        setButtonState(btn, 'ready', '↺ Retry Return');
         btn.disabled = false;
       }, 3000);
     }
