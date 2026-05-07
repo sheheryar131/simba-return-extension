@@ -1,8 +1,8 @@
 // background.js
 
-// Exported for loader
-module.checkWeIntegrate = checkWeIntegrate;
-module.submitReturnViaTab = submitReturnViaTab;
+// Assigned to self for loader access
+self.checkWeIntegrate = checkWeIntegrate;
+self.submitReturnViaTab = submitReturnViaTab;
 
 // ── We-Integrate ──────────────────────────────────────────────────────────────
 
